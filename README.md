@@ -6,12 +6,27 @@ Autores: Álvaro Dosil, Xabier Girón, Helena Pérez, Pablo Ferro y Lucía Pardo
 
 Entrega: 11/12/2026, 14:59.
 
-## Backend para la primera prueba
+## Backend con autenticación JWT
 
 API REST con FastAPI, Pydantic 2 y SQLite mediante SQLAlchemy, basada en el ejemplo
 `fast-api-uie-main` y en los modelos y reglas de nuestro `CineService`.
-Esta versión no incluye autenticación JWT. Las operaciones de gestión
-están disponibles sin iniciar sesión para esta primera prueba local.
+El registro `POST /usuarios` crea usuarios normales con contraseña hasheada mediante bcrypt.
+El login `POST /token` usa el formulario OAuth2 de la Práctica 4. Los JWT se comprueban
+contra la tabla `usuarios` en SQLite. El administrador inicial se crea desde
+`backend/.env`; el archivo contiene su hash bcrypt, nunca la contraseña en claro.
+Las consultas del catálogo son públicas y la gestión requiere un token de administrador.
+La compra como invitado devuelve un token limitado a esa reserva durante 90 días.
+
+Antes de arrancar, copia `backend/.env.example` a `backend/.env`, genera una clave
+con `python -c "import secrets; print(secrets.token_hex(32))"` y un hash con:
+
+```powershell
+python -c "import bcrypt,getpass; print(bcrypt.hashpw(getpass.getpass('Contraseña: ').encode(),bcrypt.gensalt()).decode())"
+```
+
+Rellena `JWT_SECRET`, `ADMIN_EMAIL` y `ADMIN_PASSWORD_HASH`. En el primer arranque
+se crea el administrador en SQLite. Si ya existe, cambiar el hash del archivo
+no cambia la contraseña guardada en la base de datos.
 
 ## Instalación y ejecución en Windows
 
@@ -56,10 +71,9 @@ La API queda en **http://localhost:8000/docs**. Para pararla, `Ctrl+C` o
 - La ruta de la base se pasa con la variable de entorno `DATABASE_URL`, definida
   en `docker-compose.yml`; no hay configuración ni secretos dentro de la imagen.
 - Los secretos de la autenticación JWT (`JWT_SECRET`, `JWT_EXPIRE_MINUTES`,
-  `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NOMBRE`) se leen de `backend/.env`.
+  `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `ADMIN_NOMBRE`) se leen de `backend/.env`.
   Antes del primer arranque, copia `backend/.env.example` como `backend/.env` y
-  rellénalo. Ese fichero no se sube a Git ni entra en la imagen. Sin él la API
-  arranca igual, pero sin administrador y con un secreto temporal.
+  rellénalo. Ese fichero no se sube a Git ni entra en la imagen. Es obligatorio.
 - `backend/.dockerignore` deja fuera de la imagen el entorno virtual, la caché
   de Python y la base local.
 
@@ -90,7 +104,9 @@ y abre **http://127.0.0.1:8080**. `serve.py` sirve la web y reenvía `/api/` al 
 
 1. Ejecuta `GET /salas` y copia el `id` de una sala. Las tres salas fijas se crean
    automáticamente al iniciar por primera vez.
-2. Ejecuta `POST /peliculas` con este cuerpo y copia el `id` devuelto:
+2. Usa **Authorize** en Swagger con el correo y la contraseña del administrador
+   configurados antes de ejecutar las rutas de gestión.
+3. Ejecuta `POST /peliculas` con este cuerpo y copia el `id` devuelto:
 
 ```json
 {
@@ -100,7 +116,7 @@ y abre **http://127.0.0.1:8080**. `serve.py` sirve la web y reenvía `/api/` al 
 }
 ```
 
-3. Ejecuta `POST /sesiones`, sustituyendo los identificadores. Elige una fecha
+4. Ejecuta `POST /sesiones`, sustituyendo los identificadores. Elige una fecha
    futura en la hora local del cine, sin `Z` ni desplazamiento horario:
 
 ```json
@@ -112,7 +128,7 @@ y abre **http://127.0.0.1:8080**. `serve.py` sirve la web y reenvía `/api/` al 
 }
 ```
 
-4. Copia el `id` de la sesión y ejecuta `POST /reservas`:
+5. Copia el `id` de la sesión y ejecuta `POST /reservas`:
 
 ```json
 {
@@ -123,10 +139,10 @@ y abre **http://127.0.0.1:8080**. `serve.py` sirve la web y reenvía `/api/` al 
 }
 ```
 
-5. La reserva debe devolver un total de 17. Consulta
+6. La reserva debe devolver un total de 17. Consulta
    `GET /sesiones/{sesion_id}/butacas` y `GET /reservas?email=ana@example.com`.
-6. Si repites la compra de las mismas butacas, debes recibir `409`.
-7. Reinicia el servidor: las salas, películas, sesiones y reservas deben conservarse.
+7. Si repites la compra de las mismas butacas, debes recibir `409`.
+8. Reinicia el servidor: las salas, películas, sesiones, reservas y usuarios deben conservarse.
 
 ### Comprobaciones realizadas
 

@@ -1,6 +1,19 @@
 // Cliente de la API REST del cine. Todas las llamadas pasan por request().
 
 const BASE = (window.CINE_API_BASE ?? '/api').replace(/\/$/, '');
+const ADMIN_TOKEN_KEY = 'cine_admin_token';
+const RESERVAS_KEY = 'cine_reservas_tokens';
+export const getAdminToken = () => sessionStorage.getItem(ADMIN_TOKEN_KEY);
+export const logout = () => sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+function leerReservasTokens() {
+  try { return JSON.parse(localStorage.getItem(RESERVAS_KEY) || '[]'); }
+  catch { return []; }
+}
+function guardarReservaToken(id, email, token) {
+  const reservas = leerReservasTokens().filter((r) => r.id !== id);
+  reservas.push({ id, email: email.trim().toLowerCase(), token });
+  localStorage.setItem(RESERVAS_KEY, JSON.stringify(reservas));
+}
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -33,7 +46,7 @@ function mensajeDe(detail, status) {
   return `Error inesperado del servidor (${status}).`;
 }
 
-async function request(path, { method = 'GET', body, params } = {}) {
+async function request(path, { method = 'GET', body, params, token, form = false } = {}) {
   let url = BASE + path;
   if (params) {
     const qs = new URLSearchParams(
@@ -44,10 +57,13 @@ async function request(path, { method = 'GET', body, params } = {}) {
 
   let res;
   try {
+    const headers = {};
+    if (body !== undefined) headers['Content-Type'] = form ? 'application/x-www-form-urlencoded' : 'application/json';
+    if (token) headers.Authorization = `Bearer ${token}`;
     res = await fetch(url, {
       method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers,
+      body: body === undefined ? undefined : form ? new URLSearchParams(body) : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, 'No se puede conectar con el servidor. Comprueba que el backend está en marcha.');
@@ -68,12 +84,18 @@ async function request(path, { method = 'GET', body, params } = {}) {
 const enc = encodeURIComponent;
 
 export const api = {
+  login: async (email, password) => {
+    const data = await request('/token', { method: 'POST', body: { username: email, password }, form: true });
+    sessionStorage.setItem(ADMIN_TOKEN_KEY, data.access_token);
+    return data;
+  },
+  adminMe: () => request('/admin/me', { token: getAdminToken() }),
   // Películas
   peliculas: () => request('/peliculas'),
   pelicula: (id) => request(`/peliculas/${enc(id)}`),
-  crearPelicula: (data) => request('/peliculas', { method: 'POST', body: data }),
-  actualizarPelicula: (id, data) => request(`/peliculas/${enc(id)}`, { method: 'PUT', body: data }),
-  eliminarPelicula: (id) => request(`/peliculas/${enc(id)}`, { method: 'DELETE' }),
+  crearPelicula: (data) => request('/peliculas', { method: 'POST', body: data, token: getAdminToken() }),
+  actualizarPelicula: (id, data) => request(`/peliculas/${enc(id)}`, { method: 'PUT', body: data, token: getAdminToken() }),
+  eliminarPelicula: (id) => request(`/peliculas/${enc(id)}`, { method: 'DELETE', token: getAdminToken() }),
 
   // Salas
   salas: () => request('/salas'),
@@ -81,15 +103,26 @@ export const api = {
   // Sesiones
   sesiones: (peliculaId) => request('/sesiones', { params: { pelicula_id: peliculaId } }),
   sesion: (id) => request(`/sesiones/${enc(id)}`),
-  crearSesion: (data) => request('/sesiones', { method: 'POST', body: data }),
-  actualizarSesion: (id, data) => request(`/sesiones/${enc(id)}`, { method: 'PUT', body: data }),
-  eliminarSesion: (id) => request(`/sesiones/${enc(id)}`, { method: 'DELETE' }),
+  crearSesion: (data) => request('/sesiones', { method: 'POST', body: data, token: getAdminToken() }),
+  actualizarSesion: (id, data) => request(`/sesiones/${enc(id)}`, { method: 'PUT', body: data, token: getAdminToken() }),
+  eliminarSesion: (id) => request(`/sesiones/${enc(id)}`, { method: 'DELETE', token: getAdminToken() }),
   butacas: (id) => request(`/sesiones/${enc(id)}/butacas`),
 
   // Reservas
-  crearReserva: (data) => request('/reservas', { method: 'POST', body: data }),
-  reservasPorEmail: (email) => request('/reservas', { params: { email } }),
-  reserva: (id) => request(`/reservas/${enc(id)}`),
+  crearReserva: async (data) => {
+    const reserva = await request('/reservas', { method: 'POST', body: data });
+    guardarReservaToken(reserva.id, data.email, reserva.access_token);
+    return reserva;
+  },
+  reservasPorEmail: async (email) => {
+    const guardadas = leerReservasTokens().filter((r) => r.email === email.trim().toLowerCase());
+    const reservas = await Promise.all(guardadas.map(async (r) => {
+      try { return await request(`/reservas/${enc(r.id)}`, { token: r.token }); }
+      catch (error) { if ([401, 403, 404].includes(error.status)) return null; throw error; }
+    }));
+    return reservas.filter(Boolean);
+  },
+  reserva: (id) => request(`/reservas/${enc(id)}`, { token: leerReservasTokens().find((r) => r.id === id)?.token || getAdminToken() }),
 };
 
 // Carga de una vez todo lo que casi todas las pantallas necesitan.

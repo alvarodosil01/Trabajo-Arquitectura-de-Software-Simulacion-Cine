@@ -80,3 +80,25 @@ class DisponibilidadOutput(Schema):
     sesion_id: str
     disponibles: list[str]
     ocupadas: list[str]
+
+
+class Token(Schema):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class ReservaCreadaOutput(ReservaOutput):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class UsuarioInput(Schema):
+    email: EmailStr
+    nombre: str = Field(min_length=1, max_length=200)
+    password: str = Field(min_length=8, max_length=72)
+
+
+class UsuarioOutput(Schema):
+    email: EmailStr
+    nombre: str
+    role: str

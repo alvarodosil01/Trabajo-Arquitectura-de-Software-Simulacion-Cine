@@ -16,11 +16,11 @@ services:
       - "8000:8000"
     # Variables de autenticación JWT que se cargan desde backend/.env:
     #   JWT_SECRET          secreto de firma (mínimo 32 caracteres)
-    #   JWT_EXPIRE_MINUTES  validez del token en minutos (60 por defecto)
-    #   ADMIN_NOMBRE, ADMIN_EMAIL, ADMIN_PASSWORD  primer administrador
+    #   JWT_EXPIRE_MINUTES  validez del token de usuario en minutos (30 por defecto)
+    #   ADMIN_NOMBRE, ADMIN_EMAIL, ADMIN_PASSWORD_HASH  primer administrador
     env_file:
       - path: ./backend/.env
-        required: false  # sin él arranca, pero sin administrador y con un secreto temporal
+        required: true
     environment:
       # Ruta absoluta dentro del contenedor (cuatro barras), apuntando al volumen
       DATABASE_URL: sqlite:////app/data/cine.db

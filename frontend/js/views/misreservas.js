@@ -50,7 +50,7 @@ export async function misReservasView() {
   function pintar(reservas, cat) {
     if (!reservas.length) {
       resultados.replaceChildren(
-        emptyState('No hay reservas con ese email', 'Comprueba que lo has escrito igual que al reservar.',
+        emptyState('No hay reservas accesibles', 'Comprueba el email y utiliza el navegador desde el que reservaste.',
           h('a', { class: 'btn btn-primary', href: '#/' }, 'Ver la cartelera')),
       );
       return;

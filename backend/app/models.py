@@ -8,6 +8,14 @@ class Base(DeclarativeBase):
     pass
 
 
+class UsuarioDB(Base):
+    __tablename__ = "usuarios"
+    email = Column(String, primary_key=True)
+    nombre = Column(String, nullable=False)
+    hashed_password = Column(String, nullable=False)
+    role = Column(String, nullable=False, default="usuario")
+
+
 class PeliculaDB(Base):
     __tablename__ = "peliculas"
     id = Column(String, primary_key=True)

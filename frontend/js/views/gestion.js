@@ -1,5 +1,5 @@
 // Gestión del catálogo: películas, sesiones y salas (la API no exige login en esta versión).
-import { api, loadCatalog } from '../api.js';
+import { api, loadCatalog, getAdminToken, logout } from '../api.js';
 import { alertBox, emptyState, field, showAlert } from '../components.js';
 import {
   confirmDialog, duracion, eur, fechaHora, h, openDialog, parseDate, setTitle, toInputValue, toast,
@@ -11,7 +11,32 @@ const TABS = [
   ['salas', 'Salas'],
 ];
 
+function loginView() {
+  setTitle('Acceso administrador');
+  const email = h('input', { class: 'input', type: 'email', autocomplete: 'username', required: true });
+  const password = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', required: true });
+  const error = alertBox();
+  const boton = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Iniciar sesión');
+  const form = h('form', { class: 'form' }, field('Email', email), field('Contraseña', password), error, boton);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showAlert(error, '');
+    boton.disabled = true;
+    try { await api.login(email.value.trim(), password.value); window.location.reload(); }
+    catch (err) { showAlert(error, err.message); boton.disabled = false; }
+  });
+  return h('div', { class: 'container page narrow' },
+    h('h1', {}, 'Acceso administrador'),
+    h('p', { class: 'muted' }, 'Introduce tus credenciales para gestionar el cine.'), form);
+}
+
 export async function gestionView(tab) {
+  if (!getAdminToken()) return loginView();
+  try { await api.adminMe(); }
+  catch (err) {
+    if ([401, 403].includes(err.status)) { logout(); return loginView(); }
+    throw err;
+  }
   const activa = TABS.some(([k]) => k === tab) ? tab : 'peliculas';
   setTitle('Gestión');
 
@@ -51,7 +76,8 @@ export async function gestionView(tab) {
     { class: 'container page' },
     h('p', { class: 'eyebrow' }, 'Administración'),
     h('h1', {}, 'Gestión del cine'),
-    h('p', { class: 'muted' }, 'Zona de gestión de acceso abierto en esta versión: cualquier visitante puede modificar el catálogo.'),
+    h('p', { class: 'muted' }, 'Zona de gestión protegida mediante autenticación JWT.'),
+    h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { logout(); window.location.reload(); } }, 'Cerrar sesión'),
     stats,
     h(
       'nav',
