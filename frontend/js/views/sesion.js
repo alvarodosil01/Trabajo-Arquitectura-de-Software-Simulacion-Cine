@@ -122,6 +122,7 @@ export async function sesionView(id) {
   });
 
   // ----- Resumen y formulario -----
+  const cuenta = await api.cuenta();
   const cliente = leerCliente();
   const chipsSeleccion = h('div', { class: 'chips' });
   const total = h('strong', { class: 'total' });
@@ -129,7 +130,7 @@ export async function sesionView(id) {
     class: 'input', name: 'nombre', autocomplete: 'name', maxlength: '200', required: true, value: cliente.nombre ?? '',
   });
   const inputEmail = h('input', {
-    class: 'input', name: 'email', type: 'email', autocomplete: 'email', required: true, value: cliente.email ?? '',
+    class: 'input', name: 'email', type: 'email', autocomplete: 'email', required: true, readonly: Boolean(cuenta), value: cuenta?.email ?? cliente.email ?? '',
   });
   const error = alertBox();
   const botonReservar = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, 'Elige tus butacas');

@@ -1,5 +1,5 @@
-// Gestión del catálogo: películas, sesiones y salas (la API no exige login en esta versión).
-import { api, loadCatalog } from '../api.js';
+// Acceso de usuarios y gestión del catálogo.
+import { api, loadCatalog, logout } from '../api.js';
 import { alertBox, emptyState, field, showAlert } from '../components.js';
 import {
   confirmDialog, duracion, eur, fechaHora, h, openDialog, parseDate, setTitle, toInputValue, toast,
@@ -11,7 +11,34 @@ const TABS = [
   ['salas', 'Salas'],
 ];
 
+function loginView() {
+  setTitle('Acceso al cine');
+  const email = h('input', { class: 'input', type: 'email', autocomplete: 'username', required: true });
+  const password = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', required: true });
+  const error = alertBox();
+  const boton = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Iniciar sesión');
+  const form = h('form', { class: 'form' }, field('Email', email), field('Contraseña', password), error, boton);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showAlert(error, '');
+    boton.disabled = true;
+    try { await api.login(email.value.trim(), password.value); window.location.reload(); }
+    catch (err) { showAlert(error, err.message); boton.disabled = false; }
+  });
+  return h('div', { class: 'container page narrow' },
+    h('h1', {}, 'Acceso al cine'),
+    h('p', { class: 'muted' }, 'Accede a tus reservas o al panel de administración.'), form);
+}
+
 export async function gestionView(tab) {
+  const cuenta = await api.cuenta();
+  if (!cuenta) return loginView();
+  if (cuenta.role === 'usuario') {
+    return h('div', { class: 'container page narrow' },
+      h('h1', {}, 'Cuenta de cliente'), h('p', {}, cuenta.email),
+      h('div', { class: 'actions' }, h('a', { class: 'btn btn-primary', href: '#/reservas' }, 'Mis reservas'),
+        h('button', { class: 'btn btn-ghost', onclick: () => { logout(); location.reload(); } }, 'Cerrar sesión')));
+  }
   const activa = TABS.some(([k]) => k === tab) ? tab : 'peliculas';
   setTitle('Gestión');
 
@@ -51,7 +78,8 @@ export async function gestionView(tab) {
     { class: 'container page' },
     h('p', { class: 'eyebrow' }, 'Administración'),
     h('h1', {}, 'Gestión del cine'),
-    h('p', { class: 'muted' }, 'Zona de gestión de acceso abierto en esta versión: cualquier visitante puede modificar el catálogo.'),
+    h('p', { class: 'muted' }, 'Zona de gestión protegida mediante autenticación JWT.'),
+    h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { logout(); window.location.reload(); } }, 'Cerrar sesión'),
     stats,
     h(
       'nav',
@@ -153,6 +181,9 @@ function dialogoPelicula(pelicula, cat, recargar) {
     class: 'input', type: 'number', min: '1', max: '1440', step: '1', inputmode: 'numeric', required: true,
     value: pelicula?.duracion ?? '',
   });
+  const sinopsis = h('textarea', { class: 'input', maxlength: 2000, value: pelicula?.sinopsis ?? '' });
+  const poster = h('input', { class: 'input', type: 'url', value: pelicula?.poster_url ?? '' });
+  const trailer = h('input', { class: 'input', type: 'url', value: pelicula?.trailer_url ?? '' });
   const generos = [...new Set(cat.peliculas.map((p) => p.genero))];
   const error = alertBox();
   const guardar = h('button', { class: 'btn btn-primary', type: 'submit' }, editando ? 'Guardar cambios' : 'Crear película');
@@ -161,6 +192,7 @@ function dialogoPelicula(pelicula, cat, recargar) {
     'form',
     { class: 'form', novalidate: true },
     field('Nombre', nombre),
+    field('Sinopsis', sinopsis), field('URL del cartel', poster), field('Tráiler de YouTube', trailer),
     field('Género', genero),
     h('datalist', { id: 'lista-generos' }, ...generos.map((g) => h('option', { value: g }))),
     field('Duración (minutos)', dur, editando && cat.sesiones.some((s) => s.pelicula_id === pelicula.id)
@@ -177,7 +209,8 @@ function dialogoPelicula(pelicula, cat, recargar) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     showAlert(error, '');
-    const datos = { nombre: nombre.value.trim(), genero: genero.value.trim(), duracion: Number(dur.value) };
+    const datos = { nombre: nombre.value.trim(), genero: genero.value.trim(), duracion: Number(dur.value),
+      sinopsis: sinopsis.value.trim() || null, poster_url: poster.value.trim() || null, trailer_url: trailer.value.trim() || null };
     if (!datos.nombre) return showAlert(error, 'El nombre es obligatorio.');
     if (!datos.genero) return showAlert(error, 'El género es obligatorio.');
     if (!Number.isInteger(datos.duracion) || datos.duracion < 1 || datos.duracion > 1440) {

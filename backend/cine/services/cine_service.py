@@ -117,13 +117,15 @@ class CineService :
             return []
         return [r for r in self.reservas.values() if r.cliente_id == cliente.id]
 
-    def actualizar_pelicula(self, pelicula_id: str, nombre: str, duracion: int, genero: str):
+    def actualizar_pelicula(self, pelicula_id: str, nombre: str, duracion: int, genero: str, **ficha):
         pelicula = self.obtener('peliculas', pelicula_id)
         if duracion != pelicula.duracion and any(
             s.pelicula_id == pelicula_id for s in self.sesiones.values()
         ):
             raise ConflictError('No se puede cambiar la duración de una película con sesiones')
         pelicula.nombre, pelicula.duracion, pelicula.genero = nombre, duracion, genero
+        for campo, valor in ficha.items():
+            setattr(pelicula, campo, valor)
         return pelicula
 
     def eliminar_pelicula(self, pelicula_id: str):

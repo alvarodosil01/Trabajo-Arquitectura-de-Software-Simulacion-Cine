@@ -61,6 +61,11 @@ export async function peliculaView(id) {
         {},
         h('p', { class: 'eyebrow' }, pelicula.genero),
         h('h1', {}, pelicula.nombre),
+        pelicula.sinopsis && h('p', {}, pelicula.sinopsis),
+        pelicula.trailer_url && h('a', { class: 'btn btn-ghost', href: pelicula.trailer_url,
+          target: '_blank', rel: 'noopener noreferrer' }, 'Ver tráiler'),
+        pelicula.poster_url?.startsWith('https://posters.movieposterdb.com/') &&
+          h('p', { class: 'muted small' }, h('a', { href: 'https://movieposterdb.com/' }, 'Cartel de MoviePosterDB')),
         h('p', { class: 'muted' }, `Duración: ${duracion(pelicula.duracion)}`),
       ),
     ),

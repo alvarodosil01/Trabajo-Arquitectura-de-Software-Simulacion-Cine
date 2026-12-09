@@ -31,6 +31,8 @@ class Handler(SimpleHTTPRequestHandler):
         largo = int(self.headers.get("Content-Length") or 0)
         cuerpo = self.rfile.read(largo) if largo else None
         peticion = urllib.request.Request(destino, data=cuerpo, method=self.command)
+        if self.headers.get("Authorization"):
+            peticion.add_header("Authorization", self.headers["Authorization"])
         if self.headers.get("Content-Type"):
             peticion.add_header("Content-Type", self.headers["Content-Type"])
         try:

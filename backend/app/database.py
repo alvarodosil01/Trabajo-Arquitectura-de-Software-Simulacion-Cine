@@ -5,7 +5,7 @@ from pathlib import Path
 
 from sqlalchemy import create_engine, event
 
-from app.models import Base
+from app.models import Base, UsuarioDB
 
 
 def create_database_engine(url: str | None = None):
@@ -31,10 +31,21 @@ def create_database_engine(url: str | None = None):
     return engine
 
 
-def initialize_database(engine):
+def initialize_database(engine, admin_email=None, admin_nombre=None, admin_password_hash=None):
     from sqlalchemy.orm import Session
     from app.crud import load_service, save_service
 
     Base.metadata.create_all(engine)
+    with engine.begin() as conn:
+        for tabla, campos in (("peliculas", ("sinopsis", "poster_url", "trailer_url")),
+                              ("reservas", ("cuenta_email",))):
+            existentes = {row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({tabla})")}
+            for campo in campos:
+                if campo not in existentes:
+                    referencia = " REFERENCES usuarios(email)" if campo == "cuenta_email" else ""
+                    conn.exec_driver_sql(f"ALTER TABLE {tabla} ADD COLUMN {campo} VARCHAR{referencia}")
     with Session(engine) as db, db.begin():
+        if admin_email and db.get(UsuarioDB, admin_email) is None:
+            db.add(UsuarioDB(email=admin_email, nombre=admin_nombre,
+                             hashed_password=admin_password_hash, role="admin"))
         save_service(db, load_service(db))
