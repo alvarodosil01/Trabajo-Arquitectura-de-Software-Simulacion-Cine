@@ -7,6 +7,7 @@ export function poster(pelicula, extra = '') {
     { class: `poster ${extra}`.trim(), style: posterStyle(pelicula.nombre, pelicula.genero), 'aria-hidden': 'true' },
     h('span', { class: 'poster-initials' }, iniciales(pelicula.nombre)),
     h('span', { class: 'poster-genre' }, pelicula.genero),
+    pelicula.poster_url && h('img', { src: pelicula.poster_url, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }),
   );
 }
 

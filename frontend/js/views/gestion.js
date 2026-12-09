@@ -1,5 +1,5 @@
-// Gestión del catálogo: películas, sesiones y salas (la API no exige login en esta versión).
-import { api, loadCatalog, getAdminToken, logout } from '../api.js';
+// Acceso de usuarios y gestión del catálogo.
+import { api, loadCatalog, logout } from '../api.js';
 import { alertBox, emptyState, field, showAlert } from '../components.js';
 import {
   confirmDialog, duracion, eur, fechaHora, h, openDialog, parseDate, setTitle, toInputValue, toast,
@@ -12,7 +12,7 @@ const TABS = [
 ];
 
 function loginView() {
-  setTitle('Acceso administrador');
+  setTitle('Acceso al cine');
   const email = h('input', { class: 'input', type: 'email', autocomplete: 'username', required: true });
   const password = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', required: true });
   const error = alertBox();
@@ -26,16 +26,18 @@ function loginView() {
     catch (err) { showAlert(error, err.message); boton.disabled = false; }
   });
   return h('div', { class: 'container page narrow' },
-    h('h1', {}, 'Acceso administrador'),
-    h('p', { class: 'muted' }, 'Introduce tus credenciales para gestionar el cine.'), form);
+    h('h1', {}, 'Acceso al cine'),
+    h('p', { class: 'muted' }, 'Accede a tus reservas o al panel de administración.'), form);
 }
 
 export async function gestionView(tab) {
-  if (!getAdminToken()) return loginView();
-  try { await api.adminMe(); }
-  catch (err) {
-    if ([401, 403].includes(err.status)) { logout(); return loginView(); }
-    throw err;
+  const cuenta = await api.cuenta();
+  if (!cuenta) return loginView();
+  if (cuenta.role === 'usuario') {
+    return h('div', { class: 'container page narrow' },
+      h('h1', {}, 'Cuenta de cliente'), h('p', {}, cuenta.email),
+      h('div', { class: 'actions' }, h('a', { class: 'btn btn-primary', href: '#/reservas' }, 'Mis reservas'),
+        h('button', { class: 'btn btn-ghost', onclick: () => { logout(); location.reload(); } }, 'Cerrar sesión')));
   }
   const activa = TABS.some(([k]) => k === tab) ? tab : 'peliculas';
   setTitle('Gestión');
@@ -179,6 +181,9 @@ function dialogoPelicula(pelicula, cat, recargar) {
     class: 'input', type: 'number', min: '1', max: '1440', step: '1', inputmode: 'numeric', required: true,
     value: pelicula?.duracion ?? '',
   });
+  const sinopsis = h('textarea', { class: 'input', maxlength: 2000, value: pelicula?.sinopsis ?? '' });
+  const poster = h('input', { class: 'input', type: 'url', value: pelicula?.poster_url ?? '' });
+  const trailer = h('input', { class: 'input', type: 'url', value: pelicula?.trailer_url ?? '' });
   const generos = [...new Set(cat.peliculas.map((p) => p.genero))];
   const error = alertBox();
   const guardar = h('button', { class: 'btn btn-primary', type: 'submit' }, editando ? 'Guardar cambios' : 'Crear película');
@@ -187,6 +192,7 @@ function dialogoPelicula(pelicula, cat, recargar) {
     'form',
     { class: 'form', novalidate: true },
     field('Nombre', nombre),
+    field('Sinopsis', sinopsis), field('URL del cartel', poster), field('Tráiler de YouTube', trailer),
     field('Género', genero),
     h('datalist', { id: 'lista-generos' }, ...generos.map((g) => h('option', { value: g }))),
     field('Duración (minutos)', dur, editando && cat.sesiones.some((s) => s.pelicula_id === pelicula.id)
@@ -203,7 +209,8 @@ function dialogoPelicula(pelicula, cat, recargar) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     showAlert(error, '');
-    const datos = { nombre: nombre.value.trim(), genero: genero.value.trim(), duracion: Number(dur.value) };
+    const datos = { nombre: nombre.value.trim(), genero: genero.value.trim(), duracion: Number(dur.value),
+      sinopsis: sinopsis.value.trim() || null, poster_url: poster.value.trim() || null, trailer_url: trailer.value.trim() || null };
     if (!datos.nombre) return showAlert(error, 'El nombre es obligatorio.');
     if (!datos.genero) return showAlert(error, 'El género es obligatorio.');
     if (!Number.isInteger(datos.duracion) || datos.duracion < 1 || datos.duracion > 1440) {

@@ -15,6 +15,17 @@ from app.models import UsuarioDB
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
 
+def get_password_hash(password: str) -> str:
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    password = plain_password.encode("utf-8")
+    if len(password) > 72:
+        return False
+    return bcrypt.checkpw(password, hashed_password.encode("utf-8"))
+
+
 def configure_security(app):
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
     secret = os.getenv("JWT_SECRET", "")
@@ -42,6 +53,15 @@ def create_access_token(request: Request, subject: str, role: str, lifetime: tim
         request.app.state.jwt_secret,
         algorithm="HS256",
     )
+
+
+optional_scheme = OAuth2PasswordBearer(tokenUrl="token", auto_error=False)
+
+
+def get_optional_user(request: Request, token: str | None = Depends(optional_scheme)):
+    if token or "Authorization" in request.headers:
+        return get_current_user(request, token or "")
+    return None
 
 
 def get_current_user(request: Request, token: str = Depends(oauth2_scheme)):

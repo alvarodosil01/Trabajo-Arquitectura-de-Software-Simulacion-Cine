@@ -79,6 +79,56 @@ La API queda en **http://localhost:8000/docs**. Para pararla, `Ctrl+C` o
 
 Para borrar también los datos guardados: `docker compose down -v`.
 
+## Simulación de la cartelera
+
+Para preparar la demostración, configura `ADMIN_EMAIL=admin@cine.com` y
+`ADMIN_NOMBRE=Administrador del cine` en `backend/.env`. Genera el secreto y el
+hash bcrypt como se indica arriba. Escribe el hash entre comillas simples para
+que Compose conserve los signos de dólar. Si ya tienes un archivo local, conserva
+sus valores y ajusta solo los de la demostración.
+
+Con Docker, arranca la aplicación con un fichero SQLite independiente dentro del
+volumen persistente. Desde la raíz en PowerShell:
+
+```powershell
+$env:CINE_DB_FILE = 'cine-demo.db'
+docker compose up -d --build
+py -3.12 scripts/simulacion_cine.py
+```
+
+El script necesita únicamente Python estándar y la API en marcha. Pide la
+contraseña del administrador y la que se usará para registrar a **Cliente Demo**
+(`cliente@example.com`, mínimo ocho caracteres). En siguientes ejecuciones usa
+las mismas contraseñas. Para una ejecución desatendida, el proceso puede recibir
+`CINE_ADMIN_PASSWORD` y `CINE_CLIENTE_PASSWORD` del entorno local.
+
+Sin Docker, configura `$env:DATABASE_URL = 'sqlite:///data/cine-demo.db'` **antes**
+de iniciar Uvicorn desde `backend/`. Arranca el frontend con `serve.py` como se
+explica abajo y ejecuta el mismo script desde la raíz en otra terminal. Si usas
+otro puerto de API, configura `CINE_API` con su URL.
+
+La simulación consulta el catálogo y programa dos pases por día desde mañana
+hasta el séptimo día, a las 16:30 y 20:30, por 7,50 € y 9,50 €. Alterna las tres
+salas y crea compras por HTTP hasta alcanzar cinco niveles de ocupación.
+La primera compra de cada sesión pertenece al cliente demo. El resto son compras
+de invitados. Al repetirla el mismo día se reutilizan las fichas y los pases y se
+conservan también las compras manuales. En días sucesivos se añade el nuevo día.
+
+En **Cuenta y gestión**, entra como administrador para editar películas y sesiones
+o como cliente para consultar tus entradas en **Mis reservas**. Las compras como
+invitado se recuperan en el navegador de compra mediante el token de cada entrada.
+Para comprobar la persistencia en Docker, ejecuta `docker compose restart`, espera
+a que responda la API y vuelve a lanzar el script. Mantén el volumen y el mismo
+valor de `CINE_DB_FILE` al recrear los contenedores.
+
+Los carteles son miniaturas remotas de MoviePosterDB para esta demostración
+docente. El archivo permite insertar las previsualizaciones pequeñas y los
+derechos de las obras corresponden a sus titulares.
+[Condiciones del archivo](https://movieposterdb.com/it/terms) ·
+[Documentación de inserción](https://movieposterdb.com/it/embed/docs).
+Los botones abren los avances de Warner Bros. y 20th Century Studios en YouTube.
+La carga de las imágenes y la reproducción de los avances requieren Internet.
+
 ## Frontend
 
 Interfaz web en HTML, CSS y JavaScript nativo (sin dependencias ni paso de compilación) en `frontend/`.
@@ -87,7 +137,7 @@ Interfaz web en HTML, CSS y JavaScript nativo (sin dependencias ni paso de compi
 - **Película**: sesiones futuras agrupadas por día, con butacas libres.
 - **Reserva**: mapa de butacas de la sala (accesible con teclado), total en directo y datos del cliente.
   Si otra persona ocupa una butaca mientras eliges, se actualiza el mapa y se avisa.
-- **Entrada** con código de reserva, imprimible, y **Mis reservas** por email.
+- **Entrada** con código de reserva, imprimible, y **Mis reservas** para clientes e invitados.
 - **Gestión**: alta, edición y borrado de películas y sesiones, y consulta de salas, con los errores de la API (`409`, `422`) mostrados en pantalla.
 
 Con Docker (backend y frontend a la vez): `docker compose up --build` y abre **http://localhost:8080**.
@@ -156,9 +206,15 @@ reserva aceptada y otra rechazada, y que los datos y la ocupación se conservan
 tras reiniciar el servidor. La comprobación de dependencias con `pip check`
 no detectó incompatibilidades.
 
-Estas fueron comprobaciones puntuales; no se incluye una suite de pruebas
-automatizadas en el repositorio. Los pasos anteriores permiten repetir la prueba
-manual desde Swagger.
+La prueba de integración de la simulación arranca Uvicorn en un puerto temporal y
+crea una base SQLite independiente. Desde la raíz, con las dependencias instaladas:
+
+```powershell
+.\.venv\Scripts\python.exe backend/tests/test_simulacion.py
+```
+
+Comprueba la migración de una ficha anterior, JWT, permisos, ocupación, compras de
+invitado con el mismo correo que una cuenta, reinicio de la API y segunda ejecución.
 
 ## Endpoints
 
@@ -173,7 +229,9 @@ manual desde Swagger.
 | GET, PUT, DELETE | `/sesiones/{sesion_id}` | Consultar, sustituir datos y eliminar |
 | GET | `/sesiones/{sesion_id}/butacas` | Butacas disponibles y ocupadas |
 | POST | `/reservas` | Comprar una o varias butacas |
-| GET | `/reservas?email=...` | Consultar las reservas de un cliente |
+| GET | `/reservas?email=...` | Consultar por correo (solo administración) |
+| GET | `/usuarios/me` | Identidad y rol de la cuenta autenticada |
+| GET | `/mis-reservas` | Compras realizadas con la cuenta autenticada |
 | GET | `/reservas/{reserva_id}` | Consultar una reserva |
 
 `GET /sesiones` admite el filtro opcional `pelicula_id`. Los `PUT` requieren

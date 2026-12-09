@@ -8,6 +8,10 @@ export async function cartelera() {
   const cat = await loadCatalog();
   const ahora = new Date();
 
+  function agotada(s) {
+    const sala = cat.salaPorId.get(s.sala_id);
+    return sala && s.butacas_ocupadas.length >= sala.filas * sala.columnas;
+  }
   const futuras = cat.sesiones
     .map((s) => ({ ...s, _d: parseDate(s.fecha) }))
     .filter((s) => s._d > ahora)
@@ -53,7 +57,8 @@ export async function cartelera() {
       h(
         'div',
         { class: 'actions' },
-        h('a', { class: 'btn btn-primary', href: `#/sesion/${encodeURIComponent(proxima.id)}` }, 'Elegir butacas'),
+        agotada(proxima) ? h('span', { class: 'badge' }, 'Agotada')
+          : h('a', { class: 'btn btn-primary', href: `#/sesion/${encodeURIComponent(proxima.id)}` }, 'Elegir butacas'),
         peli && h('a', { class: 'btn btn-ghost', href: `#/pelicula/${encodeURIComponent(peli.id)}` }, 'Ver todas las sesiones'),
       ),
     );
@@ -107,8 +112,9 @@ export async function cartelera() {
           ? h(
             'div',
             { class: 'chips' },
-            ...sesiones.slice(0, 3).map((s) =>
-              h('a', {
+            ...sesiones.slice(0, 3).map((s) => agotada(s)
+              ? h('span', { class: 'chip' }, `${diaCorto(s._d)} ${hora(s._d)} · Agotada`)
+              : h('a', {
                 class: 'chip chip-link',
                 href: `#/sesion/${encodeURIComponent(s.id)}`,
                 'aria-label': `Reservar sesión del ${diaLargo(s._d)} a las ${hora(s._d)}`,

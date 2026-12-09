@@ -23,7 +23,7 @@ services:
         required: true
     environment:
       # Ruta absoluta dentro del contenedor (cuatro barras), apuntando al volumen
-      DATABASE_URL: sqlite:////app/data/cine.db
+      DATABASE_URL: sqlite:////app/data/${CINE_DB_FILE:-cine.db}
     volumes:
       - cine-data:/app/data
     restart: unless-stopped

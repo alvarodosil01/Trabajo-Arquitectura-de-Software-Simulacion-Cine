@@ -22,6 +22,9 @@ class PeliculaDB(Base):
     nombre = Column(String, nullable=False)
     duracion = Column(Integer, nullable=False)
     genero = Column(String, nullable=False)
+    sinopsis = Column(String)
+    poster_url = Column(String)
+    trailer_url = Column(String)
 
 
 class SalaDB(Base):
@@ -53,6 +56,7 @@ class ReservaDB(Base):
     id = Column(String, primary_key=True)
     cliente_id = Column(ForeignKey("clientes.id"), nullable=False)
     sesion_id = Column(ForeignKey("sesiones.id"), nullable=False)
+    cuenta_email = Column(String, ForeignKey("usuarios.email"))
     fecha_reserva = Column(DateTime, nullable=False)
     precio_total = Column(Float, nullable=False)
     butacas_reservadas = Column(JSON, nullable=False)

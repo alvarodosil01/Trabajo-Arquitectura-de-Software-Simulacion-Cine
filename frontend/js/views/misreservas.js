@@ -50,7 +50,7 @@ export async function misReservasView() {
   function pintar(reservas, cat) {
     if (!reservas.length) {
       resultados.replaceChildren(
-        emptyState('No hay reservas accesibles', 'Comprueba el email y utiliza el navegador desde el que reservaste.',
+        emptyState('No hay reservas accesibles', 'Las entradas disponibles aparecerán aquí.',
           h('a', { class: 'btn btn-primary', href: '#/' }, 'Ver la cartelera')),
       );
       return;
@@ -97,12 +97,20 @@ export async function misReservasView() {
     );
   }
 
+  const cuenta = await api.cuenta();
+  if (cuenta) {
+    const [reservas, cat] = await Promise.all([api.misReservas(), loadCatalog()]);
+    pintar(reservas, cat);
+    return h('div', { class: 'container page narrow' }, h('h1', {}, 'Mis reservas'),
+      h('p', { class: 'muted' }, cuenta.email), resultados);
+  }
+
   return h(
     'div',
     { class: 'container page narrow' },
     h('p', { class: 'eyebrow' }, 'Consulta'),
     h('h1', {}, 'Mis reservas'),
-    h('p', { class: 'muted' }, 'Introduce el email con el que hiciste la reserva.'),
+    h('p', { class: 'muted' }, 'Para compras como invitado, utiliza el navegador donde reservaste e introduce tu correo.'),
     h('form', { class: 'inline-form', novalidate: true, onsubmit: buscar }, input, boton),
     error,
     resultados,

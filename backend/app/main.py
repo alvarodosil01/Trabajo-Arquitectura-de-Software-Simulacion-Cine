@@ -6,7 +6,6 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm
-import bcrypt
 from fastapi.responses import JSONResponse
 from pydantic import EmailStr
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -19,7 +18,10 @@ from app.schemas import (
     ReservaOutput, ReservaCreadaOutput, Token, SalaOutput, SesionInput, SesionOutput,
     UsuarioInput, UsuarioOutput,
 )
-from app.security import configure_security, create_access_token, get_current_admin, get_current_user
+from app.security import (
+    configure_security, create_access_token, get_current_admin, get_current_user,
+    get_optional_user, get_password_hash, verify_password,
+)
 from app.models import UsuarioDB
 from cine.models.pelicula import Pelicula
 from cine.services.cine_service import CineService
@@ -69,10 +71,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @application.post("/token", response_model=Token, tags=["Autenticación"])
     def login(request: Request, form: OAuth2PasswordRequestForm = Depends()):
         email = form.username.strip().lower()
-        password = form.password.encode()
         with Session(request.app.state.engine) as db:
             user = db.get(UsuarioDB, email)
-            valid = user is not None and len(password) <= 72 and bcrypt.checkpw(password, user.hashed_password.encode())
+            valid = user is not None and verify_password(form.password, user.hashed_password)
             role = user.role if user else None
         if not valid:
             raise HTTPException(401, "Email o contraseña incorrectos", headers={"WWW-Authenticate": "Bearer"})
@@ -88,7 +89,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             if db.get(UsuarioDB, email):
                 raise HTTPException(409, "El usuario ya existe")
             user = UsuarioDB(email=email, nombre=data.nombre,
-                             hashed_password=bcrypt.hashpw(password, bcrypt.gensalt()).decode(), role="usuario")
+                             hashed_password=get_password_hash(data.password), role="usuario")
             db.add(user)
             return UsuarioOutput.model_validate(user)
 
@@ -96,6 +97,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
     def listar_usuarios(request: Request, admin=Depends(get_current_admin)):
         with Session(request.app.state.engine) as db:
             return [UsuarioOutput.model_validate(u) for u in db.query(UsuarioDB).all()]
+
+    @application.get("/usuarios/me", tags=["Autenticación"])
+    def cuenta(user=Depends(get_current_user)):
+        if user["role"] == "reserva":
+            raise HTTPException(403, "Se requiere una cuenta")
+        return {"email": user["sub"], "role": user["role"]}
 
     @application.get("/admin/me", tags=["Autenticación"])
     def admin_me(request: Request, user=Depends(get_current_admin)):
@@ -119,7 +126,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @application.put("/peliculas/{pelicula_id}", response_model=PeliculaOutput, tags=["Películas"], dependencies=[Depends(get_current_admin)])
     def actualizar_pelicula(pelicula_id: str, data: PeliculaInput, service: Service):
-        return service.actualizar_pelicula(pelicula_id, **data.model_dump())
+        return service.actualizar_pelicula(pelicula_id, **data.model_dump(exclude_unset=True))
 
 
     @application.delete("/peliculas/{pelicula_id}", status_code=204, tags=["Películas"], dependencies=[Depends(get_current_admin)])
@@ -172,8 +179,11 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
 
     @application.post("/reservas", response_model=ReservaCreadaOutput, status_code=201, tags=["Reservas"])
-    def crear_reserva(request: Request, data: ReservaInput, service: Service):
+    def crear_reserva(request: Request, data: ReservaInput, user: Annotated[dict | None, Depends(get_optional_user)], service: Service):
+        if user and (user["role"] == "reserva" or user["sub"] != str(data.email).lower()):
+            raise HTTPException(403, "La compra debe realizarse con tu cuenta")
         reserva = service.crear_reserva(**data.model_dump())
+        reserva.cuenta_email = user["sub"] if user else None
         datos = ReservaOutput.model_validate(reserva)
         return ReservaCreadaOutput(**datos.model_dump(), access_token=create_access_token(request, reserva.id, "reserva", timedelta(days=90)))
 
@@ -183,11 +193,20 @@ def create_app(database_url: str | None = None) -> FastAPI:
         return service.listar_reservas_por_email(str(email))
 
 
+    @application.get("/mis-reservas", response_model=list[ReservaOutput], tags=["Reservas"])
+    def mis_reservas(user: Annotated[dict, Depends(get_current_user)], service: Service):
+        if user["role"] == "reserva":
+            raise HTTPException(403, "Se requiere una cuenta")
+        return [r for r in service.reservas.values() if r.cuenta_email == user["sub"]]
+
     @application.get("/reservas/{reserva_id}", response_model=ReservaOutput, tags=["Reservas"])
     def reserva(reserva_id: str, user: Annotated[dict, Depends(get_current_user)], service: Service):
-        if user["role"] != "admin" and user["sub"] != reserva_id:
+        if user["role"] == "reserva" and user["sub"] != reserva_id:
             raise HTTPException(403, "No tienes acceso a esta reserva")
-        return service.obtener("reservas", reserva_id)
+        entrada = service.obtener("reservas", reserva_id)
+        if user["role"] == "usuario" and entrada.cuenta_email != user["sub"]:
+            raise HTTPException(403, "No tienes acceso a esta reserva")
+        return entrada
 
     return application
 

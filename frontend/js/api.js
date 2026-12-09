@@ -1,10 +1,10 @@
 // Cliente de la API REST del cine. Todas las llamadas pasan por request().
 
 const BASE = (window.CINE_API_BASE ?? '/api').replace(/\/$/, '');
-const ADMIN_TOKEN_KEY = 'cine_admin_token';
+const TOKEN_KEY = 'cine_admin_token';
 const RESERVAS_KEY = 'cine_reservas_tokens';
-export const getAdminToken = () => sessionStorage.getItem(ADMIN_TOKEN_KEY);
-export const logout = () => sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+export const getToken = () => sessionStorage.getItem(TOKEN_KEY);
+export const logout = () => sessionStorage.removeItem(TOKEN_KEY);
 function leerReservasTokens() {
   try { return JSON.parse(localStorage.getItem(RESERVAS_KEY) || '[]'); }
   catch { return []; }
@@ -86,16 +86,21 @@ const enc = encodeURIComponent;
 export const api = {
   login: async (email, password) => {
     const data = await request('/token', { method: 'POST', body: { username: email, password }, form: true });
-    sessionStorage.setItem(ADMIN_TOKEN_KEY, data.access_token);
+    sessionStorage.setItem(TOKEN_KEY, data.access_token);
     return data;
   },
-  adminMe: () => request('/admin/me', { token: getAdminToken() }),
+  cuenta: async () => {
+    if (!getToken()) return null;
+    try { return await request('/usuarios/me', { token: getToken() }); }
+    catch (err) { if (err.status !== 401) throw err; logout(); return null; }
+  },
+  misReservas: () => request('/mis-reservas', { token: getToken() }),
   // Películas
   peliculas: () => request('/peliculas'),
   pelicula: (id) => request(`/peliculas/${enc(id)}`),
-  crearPelicula: (data) => request('/peliculas', { method: 'POST', body: data, token: getAdminToken() }),
-  actualizarPelicula: (id, data) => request(`/peliculas/${enc(id)}`, { method: 'PUT', body: data, token: getAdminToken() }),
-  eliminarPelicula: (id) => request(`/peliculas/${enc(id)}`, { method: 'DELETE', token: getAdminToken() }),
+  crearPelicula: (data) => request('/peliculas', { method: 'POST', body: data, token: getToken() }),
+  actualizarPelicula: (id, data) => request(`/peliculas/${enc(id)}`, { method: 'PUT', body: data, token: getToken() }),
+  eliminarPelicula: (id) => request(`/peliculas/${enc(id)}`, { method: 'DELETE', token: getToken() }),
 
   // Salas
   salas: () => request('/salas'),
@@ -103,15 +108,15 @@ export const api = {
   // Sesiones
   sesiones: (peliculaId) => request('/sesiones', { params: { pelicula_id: peliculaId } }),
   sesion: (id) => request(`/sesiones/${enc(id)}`),
-  crearSesion: (data) => request('/sesiones', { method: 'POST', body: data, token: getAdminToken() }),
-  actualizarSesion: (id, data) => request(`/sesiones/${enc(id)}`, { method: 'PUT', body: data, token: getAdminToken() }),
-  eliminarSesion: (id) => request(`/sesiones/${enc(id)}`, { method: 'DELETE', token: getAdminToken() }),
+  crearSesion: (data) => request('/sesiones', { method: 'POST', body: data, token: getToken() }),
+  actualizarSesion: (id, data) => request(`/sesiones/${enc(id)}`, { method: 'PUT', body: data, token: getToken() }),
+  eliminarSesion: (id) => request(`/sesiones/${enc(id)}`, { method: 'DELETE', token: getToken() }),
   butacas: (id) => request(`/sesiones/${enc(id)}/butacas`),
 
   // Reservas
   crearReserva: async (data) => {
-    const reserva = await request('/reservas', { method: 'POST', body: data });
-    guardarReservaToken(reserva.id, data.email, reserva.access_token);
+    const reserva = await request('/reservas', { method: 'POST', body: data, token: getToken() });
+    if (!getToken()) guardarReservaToken(reserva.id, data.email, reserva.access_token);
     return reserva;
   },
   reservasPorEmail: async (email) => {
@@ -122,7 +127,7 @@ export const api = {
     }));
     return reservas.filter(Boolean);
   },
-  reserva: (id) => request(`/reservas/${enc(id)}`, { token: leerReservasTokens().find((r) => r.id === id)?.token || getAdminToken() }),
+  reserva: (id) => request(`/reservas/${enc(id)}`, { token: leerReservasTokens().find((r) => r.id === id)?.token || getToken() }),
 };
 
 // Carga de una vez todo lo que casi todas las pantallas necesitan.
