@@ -15,16 +15,24 @@ El login `POST /token` usa el formulario OAuth2 de la Práctica 4. Los JWT se co
 contra la tabla `usuarios` en SQLite. El administrador inicial se crea desde
 `backend/.env`; el archivo contiene su hash bcrypt, nunca la contraseña en claro.
 Las consultas del catálogo son públicas y la gestión requiere un token de administrador.
-La compra como invitado devuelve un token limitado a esa reserva durante 90 días.
+Las funciones `get_password_hash()` y `verify_password()` de `app/security.py`
+centralizan el hashing y la verificación de contraseñas, siguiendo la Práctica 4.
+Los JWT de cuenta utilizan HS256 y caducan por defecto a los 30 minutos.
+Las compras autenticadas quedan vinculadas a la cuenta; las compras como invitado
+se recuperan mediante un token limitado a esa reserva durante 90 días.
 
-Antes de arrancar, copia `backend/.env.example` a `backend/.env`, genera una clave
+Antes de arrancar, copia `backend/.env.example` a `backend/.env`. Con Python y bcrypt
+instalados (consulta el primer bloque de instalación de Windows), genera una clave
 con `python -c "import secrets; print(secrets.token_hex(32))"` y un hash con:
 
 ```powershell
 python -c "import bcrypt,getpass; print(bcrypt.hashpw(getpass.getpass('Contraseña: ').encode(),bcrypt.gensalt()).decode())"
 ```
 
-Rellena `JWT_SECRET`, `ADMIN_EMAIL` y `ADMIN_PASSWORD_HASH`. En el primer arranque
+Rellena `JWT_SECRET` (mínimo 32 caracteres), `ADMIN_EMAIL` y `ADMIN_PASSWORD_HASH`.
+Escribe el hash entre comillas simples para conservar los signos `$`. Si utilizas
+el entorno virtual sin activarlo, sustituye `python` por `.\.venv\Scripts\python.exe`.
+En el primer arranque
 se crea el administrador en SQLite. Si ya existe, cambiar el hash del archivo
 no cambia la contraseña guardada en la base de datos.
 
@@ -35,6 +43,11 @@ Necesitas Python 3.12 o superior. Desde la raíz del proyecto, en PowerShell:
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+```
+
+Configura `backend/.env` como se indica arriba antes de iniciar el servidor:
+
+```powershell
 cd backend
 ..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
@@ -53,14 +66,17 @@ rellena los campos y pulsa **Execute**. Detén el servidor con `Ctrl+C`.
 
 ## Ejecución con Docker
 
-Alternativa a la instalación anterior: no necesitas Python, solo Docker Desktop
-abierto. Desde la raíz del proyecto:
+Alternativa a la instalación anterior: Docker Desktop ejecuta ambos servicios sin
+necesidad de instalar sus dependencias en el equipo. Para generar el hash inicial
+y ejecutar la simulación desde el equipo, necesitas Python (y bcrypt para el hash).
+Configura primero `backend/.env`. Desde la raíz del proyecto:
 
 ```powershell
 docker compose up --build
 ```
 
-La API queda en **http://localhost:8000/docs**. Para pararla, `Ctrl+C` o
+La API queda en **http://localhost:8000/docs** y la web en
+**http://localhost:8080**. Para pararlas, `Ctrl+C` o
 `docker compose down`.
 
 - La imagen se construye con `backend/Dockerfile` (Python 3.12 slim). Copia
@@ -77,7 +93,8 @@ La API queda en **http://localhost:8000/docs**. Para pararla, `Ctrl+C` o
 - `backend/.dockerignore` deja fuera de la imagen el entorno virtual, la caché
   de Python y la base local.
 
-Para borrar también los datos guardados: `docker compose down -v`.
+Para borrar también los datos guardados: `docker compose down -v`
+(esta orden elimina el volumen y sus bases de datos; úsala solo si quieres perder esos datos).
 
 ## Simulación de la cartelera
 
@@ -93,6 +110,11 @@ volumen persistente. Desde la raíz en PowerShell:
 ```powershell
 $env:CINE_DB_FILE = 'cine-demo.db'
 docker compose up -d --build
+```
+
+Espera a que la API responda en http://localhost:8000/ y ejecuta:
+
+```powershell
 py -3.12 scripts/simulacion_cine.py
 ```
 
@@ -107,11 +129,13 @@ de iniciar Uvicorn desde `backend/`. Arranca el frontend con `serve.py` como se
 explica abajo y ejecuta el mismo script desde la raíz en otra terminal. Si usas
 otro puerto de API, configura `CINE_API` con su URL.
 
-La simulación consulta el catálogo y programa dos pases por día desde mañana
-hasta el séptimo día, a las 16:30 y 20:30, por 7,50 € y 9,50 €. Alterna las tres
-salas y crea compras por HTTP hasta alcanzar cinco niveles de ocupación.
-La primera compra de cada sesión pertenece al cliente demo. El resto son compras
-de invitados. Al repetirla el mismo día se reutilizan las fichas y los pases y se
+La simulación consulta el catálogo de cinco películas (Interstellar, Dune: Parte dos,
+Avatar, El Señor de los Anillos: La Comunidad del Anillo y Titanic) y programa dos
+pases por día desde mañana hasta el séptimo día: 14 sesiones a las 16:30 y 20:30,
+por 7,50 € y 9,50 €. Alterna las tres salas y crea compras por HTTP hasta alcanzar
+cinco niveles de ocupación (20 %, 50 %, 80 %, 93 % y 100 %, según el aforo).
+En sesiones inicialmente vacías, la primera compra pertenece al cliente demo.
+El resto son compras de invitados. Al repetirla el mismo día se reutilizan las fichas y los pases y se
 conservan también las compras manuales. En días sucesivos se añade el nuevo día.
 
 En **Cuenta y gestión**, entra como administrador para editar películas y sesiones
@@ -134,11 +158,11 @@ La carga de las imágenes y la reproducción de los avances requieren Internet.
 Interfaz web en HTML, CSS y JavaScript nativo (sin dependencias ni paso de compilación) en `frontend/`.
 
 - **Cartelera** con buscador y filtro por género, y próxima sesión destacada.
-- **Película**: sesiones futuras agrupadas por día, con butacas libres.
+- **Película**: cartel, sinopsis, enlace al tráiler de YouTube y sesiones futuras agrupadas por día, con butacas libres.
 - **Reserva**: mapa de butacas de la sala (accesible con teclado), total en directo y datos del cliente.
   Si otra persona ocupa una butaca mientras eliges, se actualiza el mapa y se avisa.
 - **Entrada** con código de reserva, imprimible, y **Mis reservas** para clientes e invitados.
-- **Gestión**: alta, edición y borrado de películas y sesiones, y consulta de salas, con los errores de la API (`409`, `422`) mostrados en pantalla.
+- **Cuenta y gestión**: inicio y cierre de sesión; el administrador puede dar de alta, editar y borrar películas y sesiones, y consultar salas. Los errores de la API se muestran en pantalla.
 
 Con Docker (backend y frontend a la vez): `docker compose up --build` y abre **http://localhost:8080**.
 
@@ -178,7 +202,8 @@ y abre **http://127.0.0.1:8080**. `serve.py` sirve la web y reenvía `/api/` al 
 }
 ```
 
-5. Copia el `id` de la sesión y ejecuta `POST /reservas`:
+5. Copia el `id` de la sesión. En **Authorize**, cierra la autorización del administrador
+   para realizar la compra como invitado; después ejecuta `POST /reservas`:
 
 ```json
 {
@@ -189,16 +214,22 @@ y abre **http://127.0.0.1:8080**. `serve.py` sirve la web y reenvía `/api/` al 
 }
 ```
 
-6. La reserva debe devolver un total de 17. Consulta
-   `GET /sesiones/{sesion_id}/butacas` y `GET /reservas?email=ana@example.com`.
-7. Si repites la compra de las mismas butacas, debes recibir `409`.
-8. Reinicia el servidor: las salas, películas, sesiones, reservas y usuarios deben conservarse.
+6. La reserva debe devolver un total de 17 € y un `access_token`. Copia el `id` y el
+   token de reserva. Consulta `GET /sesiones/{sesion_id}/butacas` para verificar la ocupación.
+7. Sin autorización, repite la compra de las mismas butacas: debes recibir `409`.
+   Autoriza de nuevo al administrador para consultar `GET /reservas?email=ana@example.com`
+   o utiliza el token de reserva en la cabecera `Authorization: Bearer <token>` al consultar
+   `GET /reservas/{reserva_id}`.
+8. Registra una cuenta normal con `POST /usuarios`, inicia sesión mediante `/token` y
+   compra otras butacas utilizando el correo de esa cuenta. Comprueba que `/mis-reservas`
+   devuelve sus compras autenticadas y que las operaciones administrativas devuelven `403`.
+9. Reinicia el servidor: las salas, películas, sesiones, reservas y usuarios deben conservarse.
 
 ### Comprobaciones realizadas
 
-Se verificaron las 17 operaciones de la API mediante 49 comprobaciones de
-respuestas HTTP, utilizando una base SQLite temporal independiente de los datos
-locales. Se comprobaron las operaciones de creación, consulta, modificación y
+En la versión anterior a la integración de JWT se verificaron las 17 operaciones
+de la API mediante 49 comprobaciones de respuestas HTTP, utilizando una base SQLite
+temporal independiente de los datos locales. La API actual contiene 23 operaciones. Se comprobaron las operaciones de creación, consulta, modificación y
 borrado, las validaciones y los errores esperados.
 
 También se verificó que dos compras simultáneas de la misma butaca producen una
@@ -215,35 +246,52 @@ crea una base SQLite independiente. Desde la raíz, con las dependencias instala
 
 Comprueba la migración de una ficha anterior, JWT, permisos, ocupación, compras de
 invitado con el mismo correo que una cuenta, reinicio de la API y segunda ejecución.
+Los resultados de las pruebas anteriores no sustituyen la ejecución de esta prueba
+sobre la versión final.
 
 ## Endpoints
 
-| Método | Ruta | Función |
-|---|---|---|
-| GET | `/` | Información y enlace a documentación |
-| GET, POST | `/peliculas` | Listar y crear películas |
-| GET, PUT, DELETE | `/peliculas/{pelicula_id}` | Consultar, sustituir datos y eliminar |
-| GET | `/salas` | Listar salas fijas |
-| GET | `/salas/{sala_id}` | Consultar una sala |
-| GET, POST | `/sesiones` | Listar y crear sesiones |
-| GET, PUT, DELETE | `/sesiones/{sesion_id}` | Consultar, sustituir datos y eliminar |
-| GET | `/sesiones/{sesion_id}/butacas` | Butacas disponibles y ocupadas |
-| POST | `/reservas` | Comprar una o varias butacas |
-| GET | `/reservas?email=...` | Consultar por correo (solo administración) |
-| GET | `/usuarios/me` | Identidad y rol de la cuenta autenticada |
-| GET | `/mis-reservas` | Compras realizadas con la cuenta autenticada |
-| GET | `/reservas/{reserva_id}` | Consultar una reserva |
+| Método | Ruta | Función | Permisos |
+|---|---|---|---|
+| GET | `/` | Información y enlace a documentación | Público |
+| POST | `/token` | Autenticación OAuth2 y obtención de JWT | Público |
+| POST | `/usuarios` | Registrar una cuenta normal | Público |
+| GET | `/usuarios` | Listar usuarios (sin contraseñas ni hashes) | Administrador |
+| GET | `/usuarios/me` | Identidad y rol de la cuenta autenticada | Cuenta autenticada |
+| GET | `/admin/me` | Identidad del administrador | Administrador |
+| GET | `/peliculas` | Listar películas | Público |
+| POST | `/peliculas` | Crear película | Administrador |
+| GET | `/peliculas/{pelicula_id}` | Consultar película | Público |
+| PUT, DELETE | `/peliculas/{pelicula_id}` | Actualizar o eliminar película | Administrador |
+| GET | `/salas` | Listar salas fijas | Público |
+| GET | `/salas/{sala_id}` | Consultar una sala | Público |
+| GET | `/sesiones` | Listar sesiones | Público |
+| POST | `/sesiones` | Crear sesión | Administrador |
+| GET | `/sesiones/{sesion_id}` | Consultar sesión | Público |
+| PUT, DELETE | `/sesiones/{sesion_id}` | Actualizar o eliminar sesión | Administrador |
+| GET | `/sesiones/{sesion_id}/butacas` | Butacas disponibles y ocupadas | Público |
+| POST | `/reservas` | Comprar una o varias butacas | Invitado o cuenta autenticada con su propio email |
+| GET | `/reservas?email=...` | Consultar por correo | Administrador |
+| GET | `/mis-reservas` | Compras realizadas con la cuenta autenticada | Cuenta autenticada |
+| GET | `/reservas/{reserva_id}` | Consultar una reserva | Administrador, cuenta propietaria o token de esa reserva |
 
 `GET /sesiones` admite el filtro opcional `pelicula_id`. Los `PUT` requieren
-los mismos campos que los `POST` correspondientes.
+los campos obligatorios de los `POST` correspondientes. Al actualizar películas,
+los campos opcionales `sinopsis`, `poster_url` y `trailer_url` se conservan si se
+omiten; se pueden eliminar enviando `null` explícitamente.
 
-Respuestas: `201` al crear, `204` al borrar, `404` si el recurso no existe,
-`409` ante conflictos, `422` para datos inválidos y `503` si SQLite no está disponible.
+Respuestas: `200` al consultar o actualizar, `201` al crear, `204` al borrar,
+`401` si falta autenticación válida, `403` si no hay permisos, `404` si el recurso
+no existe, `409` ante conflictos, `422` para datos inválidos y `503` si SQLite no
+está disponible.
 
 ## Reglas de negocio y almacenamiento
 
 - Salas fijas: sala 1 de 8 × 6, sala 2 de 6 × 7 y sala 3 de 10 × 5.
-- Compra como invitado; se reutiliza el cliente por email normalizado a minúsculas.
+- Compra como invitado o con cuenta autenticada; se reutiliza el cliente por email
+  normalizado a minúsculas. Las compras de una cuenta se vinculan a su identidad
+  mediante `cuenta_email`; compartir el correo de una compra como invitado no
+  concede acceso a ella.
 - Las butacas se normalizan a mayúsculas; deben existir, estar libres y no repetirse.
 - Una reserva incluye varias butacas. El total se redondea a dos decimales.
 - Las sesiones deben ser futuras, con precio positivo de hasta dos decimales,
@@ -271,7 +319,9 @@ backend/
   app/                 Aplicación FastAPI, endpoints, esquemas y persistencia
   cine/                Modelos y reglas de negocio del cine
   data/                Base SQLite local (ignorada por Git)
-  requirements.txt     Dependencias con versiones fijadas
+  tests/               Prueba de integración de la simulación
+  .env.example         Plantilla de configuración de autenticación
+  requirements.txt     Dependencias de Python
   Dockerfile           Imagen del backend
   .dockerignore        Archivos excluidos de la imagen
 frontend/
@@ -280,6 +330,10 @@ frontend/
   css/styles.css         Estilos
   nginx.conf, Dockerfile Imagen del frontend (nginx)
   serve.py               Servidor local sin Docker
+scripts/
+  simulacion_cine.py   Cartelera y compras de demostración por HTTP
+docs/
+  modelado/            Diagramas y documentación del modelado
 docker-compose.yml     Arranque de backend y frontend
 README.md
 .gitignore
