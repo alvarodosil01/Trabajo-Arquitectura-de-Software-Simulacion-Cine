@@ -6,6 +6,55 @@ Autores: Álvaro Dosil, Xabier Girón, Helena Pérez, Pablo Ferro y Lucía Pardo
 
 Entrega: 11/12/2026, 14:59.
 
+## En pocas palabras
+
+Web Cine es la web de venta de entradas de un cine pequeño con tres salas. Resuelve
+el problema más grave de una taquilla online: **que dos personas compren la misma
+butaca a la vez**. Cualquiera puede comprar sin registrarse; quien quiera puede
+crearse una cuenta para tener sus compras juntas, y el administrador gestiona la
+cartelera y las sesiones desde un panel protegido con JWT.
+
+| Requisito de la entrega final | Dónde está |
+|---|---|
+| Clases y métodos del problema (Práctica 1) | `backend/cine/models` y `backend/cine/services/cine_service.py` |
+| API REST orientada a servicios (Práctica 2) | `backend/app/main.py` (23 operaciones, documentadas en `/docs`) |
+| Seguridad con tokens JWT (Práctica 4) | `backend/app/security.py` (bcrypt, HS256, roles) |
+| Contenerización con Docker (Práctica 3) | `backend/Dockerfile`, `frontend/Dockerfile` y `docker-compose.yml` |
+| Dependencias | `backend/requirements.txt` |
+| Requisitos y diagramas | `docs/requisitos/` y `docs/modelado/` |
+| Presentación | `docs/presentacion/` |
+
+## Arquitectura
+
+Cliente-servidor en capas, desplegado en dos contenedores:
+
+```mermaid
+flowchart LR
+    nav["Navegador"] -->|":8080"| fe["frontend<br/>nginx + HTML/CSS/JS"]
+    fe -->|"/api/ → :8000"| api["app (FastAPI)<br/>validación y JWT"]
+    sim["scripts/simulacion_cine.py"] -->|":8000"| api
+    api --> dom["cine (dominio)<br/>CineService y reglas"]
+    api --> db[("SQLite<br/>volumen cine-data")]
+```
+
+- **`backend/cine`** contiene las clases del dominio (`Pelicula`, `Sala`, `Sesion`,
+  `Cliente`, `Reserva`) y `CineService`, con todas las reglas del cine. No sabe nada
+  de HTTP ni de la base de datos.
+- **`backend/app`** es la API: valida los datos con Pydantic, comprueba los tokens,
+  carga el servicio desde SQLite en una transacción (`BEGIN IMMEDIATE`) y guarda el
+  resultado. `crud.py` es el adaptador entre el dominio y las tablas.
+- **`frontend`** es una web sin dependencias que solo habla con la API.
+
+## Documentación
+
+- `docs/modelado/modelado.md`: 15 diagramas en Mermaid (contexto, casos de uso,
+  tres de secuencia, dos de clases, dos de actividad, tres de estado, flujo de datos,
+  componentes y despliegue), actualizados con la versión final del código.
+  `docs/modelado/Modelado_Web_Cine.pdf` es la misma documentación en PDF.
+- `docs/requisitos/Requisitos_Web_Cine.docx`: documento de requisitos, versión 2.
+  El apartado 1.4 resume qué ha cambiado respecto a la primera entrega.
+- `docs/presentacion/`: presentación de la sesión final (5 minutos) y guion del equipo.
+
 ## Backend con autenticación JWT
 
 API REST con FastAPI, Pydantic 2 y SQLite mediante SQLAlchemy, basada en el ejemplo
@@ -162,7 +211,8 @@ Interfaz web en HTML, CSS y JavaScript nativo (sin dependencias ni paso de compi
 - **Reserva**: mapa de butacas de la sala (accesible con teclado), total en directo y datos del cliente.
   Si otra persona ocupa una butaca mientras eliges, se actualiza el mapa y se avisa.
 - **Entrada** con código de reserva, imprimible, y **Mis reservas** para clientes e invitados.
-- **Cuenta y gestión**: inicio y cierre de sesión; el administrador puede dar de alta, editar y borrar películas y sesiones, y consultar salas. Los errores de la API se muestran en pantalla.
+- **Cuenta y gestión**: inicio y cierre de sesión; el administrador ve indicadores de ocupación y puede dar de alta, editar y borrar películas y sesiones, y consultar salas. Los errores de la API se muestran en pantalla.
+  La web no tiene formulario de registro: las cuentas se crean con `POST /usuarios` desde `/docs` (o con el script de simulación).
 
 Con Docker (backend y frontend a la vez): `docker compose up --build` y abre **http://localhost:8080**.
 
@@ -246,8 +296,9 @@ crea una base SQLite independiente. Desde la raíz, con las dependencias instala
 
 Comprueba la migración de una ficha anterior, JWT, permisos, ocupación, compras de
 invitado con el mismo correo que una cuenta, reinicio de la API y segunda ejecución.
-Los resultados de las pruebas anteriores no sustituyen la ejecución de esta prueba
-sobre la versión final.
+Esta prueba se ha ejecutado sobre la versión final del repositorio (commit `e157b3c`)
+y termina en `OK`. También se comprobó a mano que, si dos compras de la misma butaca
+llegan a la vez, la API acepta una (`201`) y rechaza la otra (`409 La butaca … está ocupada`).
 
 ## Endpoints
 
@@ -333,7 +384,9 @@ frontend/
 scripts/
   simulacion_cine.py   Cartelera y compras de demostración por HTTP
 docs/
-  modelado/            Diagramas y documentación del modelado
+  modelado/            Diagramas (modelado.md) y su versión PDF
+  requisitos/          Documento de requisitos (versión 2)
+  presentacion/        Presentación final y guion
 docker-compose.yml     Arranque de backend y frontend
 README.md
 .gitignore
